@@ -117,3 +117,58 @@ describe('SonarrAPI getSeriesByTvdbId', () => {
     });
   });
 });
+
+describe('SonarrAPI addSeries for an existing series', () => {
+  afterEach(() => mock.restoreAll());
+
+  it('searches each requested season instead of a series-wide missing search', async () => {
+    const sonarr = buildSonarr();
+    const series = {
+      id: 42,
+      title: 'Test Series',
+      seasons: [
+        { seasonNumber: 1, monitored: true },
+        { seasonNumber: 2, monitored: false },
+      ],
+    };
+
+    mock.method(getAxios(sonarr), 'get', async (url: string) => {
+      if (url === '/series/lookup') {
+        return { data: [series] };
+      }
+      if (url === '/episode') {
+        return {
+          data: [{ id: 21, seasonNumber: 2, monitored: true, hasFile: false }],
+        };
+      }
+      throw new Error(`unexpected GET ${url}`);
+    });
+    mock.method(getAxios(sonarr), 'put', async () => ({
+      data: { ...series, id: 42 },
+    }));
+    const post = mock.method(getAxios(sonarr), 'post', async () => ({
+      data: {},
+    }));
+
+    await sonarr.addSeries({
+      tvdbid: 999,
+      title: 'Test Series',
+      profileId: 1,
+      seasons: [2],
+      seasonFolder: false,
+      rootFolderPath: '/tv',
+      seriesType: 'standard',
+      searchNow: true,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const commands = post.mock.calls
+      .filter((call) => call.arguments[0] === '/command')
+      .map((call) => call.arguments[1]);
+
+    assert.deepStrictEqual(commands, [
+      { name: 'SeasonSearch', seriesId: 42, seasonNumber: 2 },
+    ]);
+  });
+});

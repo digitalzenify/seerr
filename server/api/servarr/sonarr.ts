@@ -264,7 +264,7 @@ class SonarrAPI extends ServarrBase<{
           }
 
           if (options.searchNow) {
-            this.searchSeries(newSeriesResponse.data.id);
+            this.searchSeasons(newSeriesResponse.data.id, options.seasons);
           }
 
           return newSeriesResponse.data;
@@ -353,23 +353,37 @@ class SonarrAPI extends ServarrBase<{
     }
   }
 
-  public async searchSeries(seriesId: number): Promise<void> {
-    logger.info('Executing series search command.', {
-      label: 'Sonarr API',
-      seriesId,
-    });
+  /**
+   * Season-scoped search for requests that enable a season on an existing
+   * series. Deliberately not MissingEpisodeSearch: Sonarr de-dupes commands by
+   * name+body, so a series-wide search is silently swallowed while the
+   * add-time search for a brand-new series is still running, and the newly
+   * monitored season never gets searched.
+   */
+  public async searchSeasons(
+    seriesId: number,
+    seasons: number[]
+  ): Promise<void> {
+    for (const seasonNumber of seasons) {
+      logger.info('Executing season search command.', {
+        label: 'Sonarr API',
+        seriesId,
+        seasonNumber,
+      });
 
-    try {
-      await this.runCommand('MissingEpisodeSearch', { seriesId });
-    } catch (e) {
-      logger.error(
-        'Something went wrong while executing Sonarr missing episode search.',
-        {
-          label: 'Sonarr API',
-          errorMessage: e.message,
-          seriesId,
-        }
-      );
+      try {
+        await this.runCommand('SeasonSearch', { seriesId, seasonNumber });
+      } catch (e) {
+        logger.error(
+          'Something went wrong while executing Sonarr season search.',
+          {
+            label: 'Sonarr API',
+            errorMessage: e.message,
+            seriesId,
+            seasonNumber,
+          }
+        );
+      }
     }
   }
 
